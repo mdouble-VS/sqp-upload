@@ -1,0 +1,127 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Document Upload</title>
+  <style>
+    body { font-family: Segoe UI, Arial, sans-serif; margin: 2rem; }
+    .box { max-width: 520px; border: 1px solid #ddd; border-radius: 10px; padding: 1.25rem; }
+    h1 { font-size: 1.2rem; margin: 0 0 0.75rem; }
+    p { margin: 0.5rem 0; color: #333; }
+    .row { margin-top: 0.9rem; }
+    button { padding: 0.6rem 1rem; border: 0; border-radius: 6px; background: #106ebe; color: #fff; cursor: pointer; }
+    button:disabled { background: #9bbbe0; cursor: not-allowed; }
+    .status { margin-top: 0.75rem; padding: 0.6rem; border-radius: 6px; background: #f5f5f5; white-space: pre-wrap; }
+    .ok { background: #e6f4ea; }
+    .err { background: #fde7e9; }
+    .small { font-size: 0.9rem; color: #555; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Upload your document</h1>
+    <p>Please choose a file and click <strong>Upload</strong>.</p>
+    <p class="small">You will see a confirmation message when the upload is complete.</p>
+
+    <div class="row">
+      <input type="file" id="fileInput" />
+    </div>
+
+    <div class="row">
+      <button id="uploadBtn" onclick="upload()">Upload</button>
+    </div>
+
+    <div id="status" class="status" aria-live="polite">Waiting for a file…</div>
+  </div>
+
+  <script>
+    const FLOW_URL = "https://defaultc173d490e2624ef8af04e2640c8d88.23.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/9b472628899a4853ae08525038d2f3bd/triggers/manual/paths/invoke?api-version=1";
+
+    // OPTIONAL: restrict extensions (edit list as needed)
+    const ALLOWED_EXT = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".png", ".jpg", ".jpeg"];
+
+    function setStatus(msg, kind) {
+      const el = document.getElementById("status");
+      el.className = "status" + (kind ? (" " + kind) : "");
+      el.textContent = msg;
+    }
+
+    function hasAllowedExtension(fileName) {
+      const lower = fileName.toLowerCase();
+      return ALLOWED_EXT.some(ext => lower.endsWith(ext));
+    }
+
+    async function upload() {
+      const input = document.getElementById("fileInput");
+      const btn = document.getElementById("uploadBtn");
+
+      if (!input.files || input.files.length === 0) {
+        setStatus("Please choose a file first.", "err");
+        return;
+      }
+
+      const file = input.files[0];
+
+      // OPTIONAL: enforce allowed extensions
+      if (!hasAllowedExtension(file.name)) {
+        setStatus("That file type is not allowed.\nAllowed: " + ALLOWED_EXT.join(", "), "err");
+        return;
+      }
+
+      // OPTIONAL: size guard (example: 25MB)
+      const maxBytes = 25 * 1024 * 1024;
+      if (file.size > maxBytes) {
+        setStatus("File is too large. Max size is 25MB.", "err");
+        return;
+      }
+
+      btn.disabled = true;
+      setStatus("Uploading: " + file.name + "\nPlease wait…");
+
+      try {
+        const base64 = await readAsBase64(file);
+
+        const payload = {
+          filename: file.name,
+          filecontent: base64
+        };
+
+        const res = await fetch(FLOW_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          throw new Error("Upload failed (" + res.status + " " + res.statusText + ").\n" + text);
+        }
+
+        setStatus("Upload complete ✅\nYou can close this page now.", "ok");
+        input.value = "";
+      } catch (e) {
+        setStatus(String(e.message || e), "err");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function readAsBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read file."));
+        reader.onload = () => {
+          // reader.result = "data:...;base64,AAA..."
+          const result = reader.result || "";
+          const commaIndex = result.indexOf(",");
+          if (commaIndex === -1) return reject(new Error("Unexpected file encoding."));
+          resolve(result.substring(commaIndex + 1));
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+  </script>
+</body>
+</html>
