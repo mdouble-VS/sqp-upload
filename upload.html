@@ -1,22 +1,27 @@
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Document Upload</title>
+  <title>Upload your document</title>
   <style>
-    body { font-family: Segoe UI, Arial, sans-serif; margin: 2rem; }
-    .box { max-width: 520px; border: 1px solid #ddd; border-radius: 10px; padding: 1.25rem; }
-    h1 { font-size: 1.2rem; margin: 0 0 0.75rem; }
-    p { margin: 0.5rem 0; color: #333; }
+    body { font-family: Segoe UI, Arial, sans-serif; margin: 2rem; background:#fff; }
+    .box { max-width: 560px; border: 1px solid #ddd; border-radius: 12px; padding: 1.25rem 1.25rem 1rem; }
+    h1 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+    p { margin: 0.5rem 0; color: #333; line-height: 1.35; }
     .row { margin-top: 0.9rem; }
-    button { padding: 0.6rem 1rem; border: 0; border-radius: 6px; background: #106ebe; color: #fff; cursor: pointer; }
+    button {
+      padding: 0.6rem 1rem; border: 0; border-radius: 6px;
+      background: #106ebe; color: #fff; cursor: pointer; font-weight: 600;
+    }
     button:disabled { background: #9bbbe0; cursor: not-allowed; }
-    .status { margin-top: 0.75rem; padding: 0.6rem; border-radius: 6px; background: #f5f5f5; white-space: pre-wrap; }
-    .ok { background: #e6f4ea; }
-    .err { background: #fde7e9; }
-    .small { font-size: 0.9rem; color: #555; }
+    .status {
+      margin-top: 0.9rem; padding: 0.75rem; border-radius: 8px;
+      background: #f5f5f5; white-space: pre-wrap; border: 1px solid #eee;
+    }
+    .ok { background: #e6f4ea; border-color: #cce7d3; }
+    .err { background: #fde7e9; border-color: #f7c2c7; }
+    .small { font-size: 0.92rem; color: #555; }
   </style>
 </head>
 <body>
@@ -37,10 +42,17 @@
   </div>
 
   <script>
-    const FLOW_URL = "https://defaultc173d490e2624ef8af04e2640c8d88.23.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/9b472628899a4853ae08525038d2f3bd/triggers/manual/paths/invoke?api-version=1";
+    // IMPORTANT:
+    // 1) This must be the FULL HTTP POST URL from your Flow trigger.
+    // 2) Make sure it uses '&' NOT '&amp;'
+    const FLOW_URL =
+      "https://defaultc173d490e2624ef8af04e2640c8d88.23.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/9b472628899a4853ae08525038d2f3bd/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=qPm_uZOBV2VJBjeCfJ901RWQvSunly2TpCStBGGFJRA";
 
-    // OPTIONAL: restrict extensions (edit list as needed)
+    // OPTIONAL: restrict file extensions (edit as needed)
     const ALLOWED_EXT = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".png", ".jpg", ".jpeg"];
+
+    // OPTIONAL: max file size in MB
+    const MAX_MB = 25;
 
     function setStatus(msg, kind) {
       const el = document.getElementById("status");
@@ -64,21 +76,21 @@
 
       const file = input.files[0];
 
-      // OPTIONAL: enforce allowed extensions
+      // Validate extension (optional)
       if (!hasAllowedExtension(file.name)) {
         setStatus("That file type is not allowed.\nAllowed: " + ALLOWED_EXT.join(", "), "err");
         return;
       }
 
-      // OPTIONAL: size guard (example: 25MB)
-      const maxBytes = 25 * 1024 * 1024;
+      // Validate size (optional)
+      const maxBytes = MAX_MB * 1024 * 1024;
       if (file.size > maxBytes) {
-        setStatus("File is too large. Max size is 25MB.", "err");
+        setStatus(`File is too large. Max size is ${MAX_MB}MB.`, "err");
         return;
       }
 
       btn.disabled = true;
-      setStatus("Uploading: " + file.name + "\nPlease wait…");
+      setStatus(`Uploading: ${file.name}\nPlease wait…`);
 
       try {
         const base64 = await readAsBase64(file);
@@ -90,13 +102,16 @@
 
         const res = await fetch(FLOW_URL, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json"
+            // Do NOT add Authorization headers here.
+          },
           body: JSON.stringify(payload)
         });
 
         if (!res.ok) {
           const text = await res.text().catch(() => "");
-          throw new Error("Upload failed (" + res.status + " " + res.statusText + ").\n" + text);
+          throw new Error(`Upload failed (${res.status}).\n${text}`);
         }
 
         setStatus("Upload complete ✅\nYou can close this page now.", "ok");
@@ -113,7 +128,6 @@
         const reader = new FileReader();
         reader.onerror = () => reject(new Error("Could not read file."));
         reader.onload = () => {
-          // reader.result = "data:...;base64,AAA..."
           const result = reader.result || "";
           const commaIndex = result.indexOf(",");
           if (commaIndex === -1) return reject(new Error("Unexpected file encoding."));
@@ -125,3 +139,6 @@
   </script>
 </body>
 </html>
+
+
+
